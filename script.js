@@ -270,12 +270,10 @@
                 return;
             }
 
-            grid.innerHTML = filtered.map(p => {
-                const displayedRaised = Math.min(p.currentFunding, p.fundingGoal);
-                const percent = Math.min(100, ((displayedRaised / p.fundingGoal) * 100)).toFixed(1);
-                const isFunded = p.currentFunding >= p.fundingGoal;
-                const skillsArr = (p.requiredSkills || '').split(',').map(s => s.trim()).filter(s => s.length > 0);
-
+           grid.innerHTML = filtered.map(p => {
+    const displayedRaised = Math.min(p.currentFunding, p.fundingGoal);
+    const percent = Math.min(100, ((displayedRaised / p.fundingGoal) * 100)).toFixed(1);
+    const isFunded = p.currentFunding >= p.fundingGoal;
                 return `
                     <div class="project-card">
                         <div class="project-card-image-wrap">
