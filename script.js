@@ -25,6 +25,7 @@
         let currentUser = null;
         let pendingVerificationEmail = '';
         let pendingVerificationRole = 'student';
+        let resendTimerInterval = null;
         let selectedPaymentMode = '';
         let paymentConsentGranted = false;
         let pendingSponsorship = null;
@@ -270,10 +271,10 @@
                 return;
             }
 
-           grid.innerHTML = filtered.map(p => {
-    const displayedRaised = Math.min(p.currentFunding, p.fundingGoal);
-    const percent = Math.min(100, ((displayedRaised / p.fundingGoal) * 100)).toFixed(1);
-    const isFunded = p.currentFunding >= p.fundingGoal;
+            grid.innerHTML = filtered.map(p => {
+                const displayedRaised = Math.min(p.currentFunding, p.fundingGoal);
+                const percent = Math.min(100, ((displayedRaised / p.fundingGoal) * 100)).toFixed(1);
+                const isFunded = p.currentFunding >= p.fundingGoal;
                 const skillsArr = (p.requiredSkills || '').split(',').map(s => s.trim()).filter(s => s.length > 0);
 
                 return `
@@ -540,20 +541,7 @@
             if (upiAmount) upiAmount.innerText = amountText;
             if (paypalAmount) paypalAmount.innerText = amountText;
 
-            const qrCode = document.getElementById('paymentQrCode');
-            if (qrCode) qrCode.replaceChildren();
-            if (qrCode && amountInr > 0 && typeof QRCode !== 'undefined') {
-                const projectTitle = document.getElementById('sponsorTargetProjectTitle').innerText;
-                const qrData = `upi://pay?pa=studentfund@demo&pn=StudentFund&am=${Math.round(amountInr)}&tn=${encodeURIComponent(projectTitle)}`;
-                new QRCode(qrCode, {
-                    text: qrData,
-                    width: 168,
-                    height: 168,
-                    colorDark: '#000000',
-                    colorLight: '#ffffff',
-                    correctLevel: QRCode.CorrectLevel.M
-                });
-            }
+            // Static my-qr.png in index.html is used directly without overwriting
         }
 
         function handleSponsorAmountChange() {
@@ -1094,6 +1082,7 @@
             document.getElementById('emailVerificationMessage').innerText = `${message} (${email})`;
             document.getElementById('emailVerificationCode').value = '';
             document.getElementById('emailVerificationForm').style.display = 'block';
+            startResendTimer(60);
             openModal('authModal');
         }
 
@@ -1113,6 +1102,7 @@
                 currentUser = result.user;
                 currentUser.role = result.role;
                 saveSession(currentUser);
+                clearResendTimer();
                 closeModal('authModal');
                 showToast('Email verified successfully!', 'success');
             } catch (err) {
@@ -1120,6 +1110,67 @@
             } finally {
                 hideSpinner();
             }
+        }
+
+        function clearResendTimer() {
+            if (resendTimerInterval) {
+                clearInterval(resendTimerInterval);
+                resendTimerInterval = null;
+            }
+            const resendBtn = document.querySelector('button[onclick="handleResendVerification()"]');
+            if (resendBtn) {
+                resendBtn.disabled = false;
+                resendBtn.style.opacity = '1';
+                resendBtn.style.cursor = 'pointer';
+                resendBtn.innerText = 'Resend code';
+            }
+        }
+
+        function startResendTimer(seconds = 60) {
+            clearResendTimer();
+            const resendBtn = document.querySelector('button[onclick="handleResendVerification()"]');
+            if (!resendBtn) return;
+            let remaining = seconds;
+            resendBtn.disabled = true;
+            resendBtn.style.opacity = '0.6';
+            resendBtn.style.cursor = 'not-allowed';
+            resendBtn.innerText = `Resend code (${remaining}s)`;
+            resendTimerInterval = setInterval(() => {
+                remaining--;
+                if (remaining <= 0) {
+                    clearResendTimer();
+                } else {
+                    resendBtn.innerText = `Resend code (${remaining}s)`;
+                }
+            }, 1000);
+        }
+
+        async function handleResendVerification() {
+            if (!pendingVerificationEmail) {
+                showToast('No pending email verification found.', 'warning');
+                return;
+            }
+            showSpinner('Resending verification code...');
+            try {
+                const res = await fetch(`${API_BASE}/resendVerification`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: pendingVerificationEmail })
+                });
+                const result = await res.json();
+                if (!res.ok) throw new Error(result.message || 'Could not resend code.');
+                showToast(result.message || 'A new verification code was sent!', 'success');
+                startResendTimer(60);
+            } catch (err) {
+                showToast(err.message || 'Failed to resend code.', 'error');
+            } finally {
+                hideSpinner();
+            }
+        }
+
+        function returnToRegistration() {
+            clearResendTimer();
+            switchAuthTab(pendingVerificationRole || 'student');
         }
 
         function saveSession(user) {
