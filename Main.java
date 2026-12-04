@@ -851,21 +851,24 @@ public class Main {
                 }
 
                 String brevoApiKey = System.getenv("BREVO_API_KEY");
-                if (brevoApiKey != null && !brevoApiKey.isBlank()) {
-                    String verificationCode = createVerificationCode();
-                    PendingRegistration pending = new PendingRegistration(data, verificationCode);
-                    pendingRegistrations.put(email, pending);
-                    try {
-                        sendVerificationEmail(email, verificationCode);
-                        sendResponse(exchange, 200, "{\"success\":true,\"verificationRequired\":true,\"email\":\"" + escapeJson(email) + "\",\"message\":\"A verification code was sent to your email address.\"}");
-                        return;
-                    } catch (Exception e) {
-                        pendingRegistrations.remove(email);
-                    }
+                if (brevoApiKey == null || brevoApiKey.isBlank()) {
+                    sendResponse(exchange, 500, "{\"success\":false,\"message\":\"BREVO_API_KEY is not set on Render.\"}");
+                    return;
                 }
 
-                String accountResponse = createRegisteredAccount(data);
-                sendResponse(exchange, 200, accountResponse);
+                String verificationCode = createVerificationCode();
+                PendingRegistration pending = new PendingRegistration(data, verificationCode);
+                pendingRegistrations.put(email, pending);
+                try {
+                    sendVerificationEmail(email, verificationCode);
+                    sendResponse(exchange, 200, "{\"success\":true,\"verificationRequired\":true,\"email\":\"" + escapeJson(email) + "\",\"message\":\"A verification code was sent to your email address (valid for 5 minutes).\"}");
+                    return;
+                } catch (Exception e) {
+                    pendingRegistrations.remove(email);
+                    System.err.println("Email verification failed: " + e.getMessage());
+                    sendResponse(exchange, 500, "{\"success\":false,\"message\":\"Could not send OTP email: " + escapeJson(e.getMessage()) + "\"}");
+                    return;
+                }
             } else {
                 sendResponse(exchange, 405, "{\"error\":\"Method Not Allowed\"}");
             }
