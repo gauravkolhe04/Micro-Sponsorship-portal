@@ -274,6 +274,8 @@
     const displayedRaised = Math.min(p.currentFunding, p.fundingGoal);
     const percent = Math.min(100, ((displayedRaised / p.fundingGoal) * 100)).toFixed(1);
     const isFunded = p.currentFunding >= p.fundingGoal;
+                const skillsArr = (p.requiredSkills || '').split(',').map(s => s.trim()).filter(s => s.length > 0);
+
                 return `
                     <div class="project-card">
                         <div class="project-card-image-wrap">
@@ -311,8 +313,8 @@
                                     <i class="fa-solid fa-circle-info"></i> View Details
                                 </button>
                                 <button class="btn btn-primary btn-sm" ${isFunded ? 'disabled style="opacity: 0.6; cursor: not-allowed;"' : ''} onclick="openSponsorModal('${p.id}')">
-    <i class="fa-solid fa-hand-holding-dollar"></i> ${isFunded ? 'Fully Funded' : 'Sponsor'}
-</button>
+                                    <i class="fa-solid fa-hand-holding-dollar"></i> ${isFunded ? 'Fully Funded' : 'Sponsor'}
+                                </button>
                             </div>
                         </div>
                     </div>
