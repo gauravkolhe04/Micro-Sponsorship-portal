@@ -310,8 +310,8 @@
                                 <button class="btn btn-secondary btn-sm" onclick="openProjectDetailsModal('${p.id}')">
                                     <i class="fa-solid fa-circle-info"></i> View Details
                                 </button>
-                                <button class="btn btn-primary btn-sm" onclick="openSponsorModal('${p.id}')">
-    <i class="fa-solid fa-hand-holding-dollar"></i> Sponsor
+                                <button class="btn btn-primary btn-sm" ${isFunded ? 'disabled style="opacity: 0.6; cursor: not-allowed;"' : ''} onclick="openSponsorModal('${p.id}')">
+    <i class="fa-solid fa-hand-holding-dollar"></i> ${isFunded ? 'Fully Funded' : 'Sponsor'}
 </button>
                             </div>
                         </div>
