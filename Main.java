@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 
 public class Main {
     private static final int PORT = getServerPort();
-    private static final long VERIFICATION_CODE_TTL_MILLIS = 10 * 60 * 1000;
+    private static final long VERIFICATION_CODE_TTL_MILLIS = 5 * 60 * 1000;
     private static final long VERIFICATION_RESEND_COOLDOWN_MILLIS = 60 * 1000;
     private static final int MAX_VERIFICATION_ATTEMPTS = 5;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -850,8 +850,8 @@ public class Main {
                     return;
                 }
 
-                String resendApiKey = System.getenv("RESEND_API_KEY");
-                if (resendApiKey != null && !resendApiKey.isBlank()) {
+                String brevoApiKey = System.getenv("BREVO_API_KEY");
+                if (brevoApiKey != null && !brevoApiKey.isBlank()) {
                     String verificationCode = createVerificationCode();
                     PendingRegistration pending = new PendingRegistration(data, verificationCode);
                     pendingRegistrations.put(email, pending);
@@ -929,11 +929,19 @@ public class Main {
                 return;
             }
 
+            long now = System.currentTimeMillis();
+            long elapsed = now - pending.lastSentAt;
+            if (elapsed < VERIFICATION_RESEND_COOLDOWN_MILLIS) {
+                long waitSec = Math.max(1, (VERIFICATION_RESEND_COOLDOWN_MILLIS - elapsed + 999) / 1000);
+                sendResponse(exchange, 429, "{\"success\":false,\"message\":\"Please wait " + waitSec + " seconds before resending.\"}");
+                return;
+            }
+
             String verificationCode = createVerificationCode();
             try {
                 sendVerificationEmail(email, verificationCode);
                 pending.refreshCode(verificationCode, System.currentTimeMillis());
-                sendResponse(exchange, 200, "{\"success\":true,\"message\":\"A new verification code was sent.\"}");
+                sendResponse(exchange, 200, "{\"success\":true,\"message\":\"A new verification code was sent (valid for 5 minutes).\"}");
             } catch (Exception ex) {
                 sendResponse(exchange, 500, "{\"success\":false,\"message\":\"Could not send verification email.\"}");
             }
@@ -1070,26 +1078,33 @@ public class Main {
     }
 
     private static void sendVerificationEmail(String email, String code) throws IOException {
-        String apiKey = System.getenv("RESEND_API_KEY");
+        String apiKey = System.getenv("BREVO_API_KEY");
         String sender = System.getenv("EMAIL_FROM");
         if (apiKey == null || apiKey.isBlank() || sender == null || sender.isBlank()) {
-            throw new IllegalStateException("Set RESEND_API_KEY and EMAIL_FROM.");
+            throw new IllegalStateException("Set BREVO_API_KEY and EMAIL_FROM.");
         }
 
-        String html = "<p>Your StudentFund verification code is: <strong>" + code + "</strong></p>";
-        String payload = "{\"from\":\"" + escapeJson(sender) + "\",\"to\":[\"" + escapeJson(email)
-                + "\"],\"subject\":\"Verify your StudentFund email\",\"html\":\"" + escapeJson(html) + "\"}";
-        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.resend.com/emails"))
+        String html = "<p>Your StudentFund verification code is: <strong>" + code + "</strong>. This code is valid for 5 minutes.</p>";
+        String payload = "{\"sender\":{\"name\":\"StudentFund\",\"email\":\"" + escapeJson(sender.trim())
+                + "\"},\"to\":[{\"email\":\"" + escapeJson(email)
+                + "\"}],\"subject\":\"Verify your StudentFund email\",\"htmlContent\":\"" + escapeJson(html) + "\"}";
+
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.brevo.com/v3/smtp/email"))
                 .timeout(Duration.ofSeconds(20))
-                .header("Authorization", "Bearer " + apiKey)
+                .header("api-key", apiKey.trim())
                 .header("Content-Type", "application/json")
+                .header("accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
                 .build();
 
         try {
-            HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 400) {
+                throw new IOException("Brevo error " + response.statusCode() + ": " + response.body());
+            }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            throw new IOException("Email request interrupted.", ex);
         }
     }
 
