@@ -53,6 +53,7 @@ public class Main {
         try {
             initializeDataFile();
             loadData();
+            syncUsersToSupabase();
 
             HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
             server.setExecutor(Executors.newCachedThreadPool());
@@ -332,6 +333,45 @@ public class Main {
         HttpResponse<String> response = sendSupabaseRequest(builder.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw supabaseError("save contact message", response);
+        }
+    }
+
+    private static void saveUserToSupabase(String id, String role, String name, String email, String org, String detail, String extra) {
+        try {
+            SupabaseConfig config = getSupabaseConfig();
+            String body = String.format(
+                "{\"id\":\"%s\",\"role\":\"%s\",\"name\":\"%s\",\"email\":\"%s\",\"university_or_company\":\"%s\",\"department_or_type\":\"%s\",\"skills_or_bio\":\"%s\"}",
+                escapeJson(id), escapeJson(role), escapeJson(name), escapeJson(email),
+                escapeJson(org), escapeJson(detail), escapeJson(extra)
+            );
+            HttpRequest.Builder builder = HttpRequest.newBuilder()
+                    .uri(URI.create(config.url + "/rest/v1/users?on_conflict=email"))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Content-Type", "application/json")
+                    .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                    .header("apikey", config.serviceRoleKey);
+
+            if (config.serviceRoleKey.startsWith("sb_secret_")) {
+                builder.header("X-Supabase-Key", config.serviceRoleKey);
+            } else {
+                builder.header("Authorization", "Bearer " + config.serviceRoleKey);
+            }
+
+            HttpResponse<String> response = sendSupabaseRequest(builder.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                System.err.println("Could not save user to Supabase users table (HTTP " + response.statusCode() + "): " + response.body());
+            }
+        } catch (Exception ex) {
+            System.err.println("Error saving user to Supabase users table: " + ex.getMessage());
+        }
+    }
+
+    private static void syncUsersToSupabase() {
+        for (Student s : students) {
+            saveUserToSupabase(s.getId(), "student", s.getName(), s.getEmail(), s.getUniversity(), s.getDepartment(), s.getSkills());
+        }
+        for (Sponsor sp : sponsors) {
+            saveUserToSupabase(sp.getId(), "sponsor", sp.getName(), sp.getEmail(), sp.getCompany(), sp.getType(), sp.getBio());
         }
     }
 
@@ -1053,6 +1093,7 @@ public class Main {
             Sponsor sponsor = new Sponsor(newId, name, email, password, type, company, bio);
             sponsors.add(sponsor);
             saveData();
+            saveUserToSupabase(newId, "sponsor", name, email, company, type, bio);
             return "{\"success\":true,\"role\":\"sponsor\",\"user\":" + sponsor.toJson() + ",\"message\":\"Account created successfully.\"}";
         }
 
@@ -1065,6 +1106,7 @@ public class Main {
         Student student = new Student(newId, name, email, password, university, department, year, skills, bio);
         students.add(student);
         saveData();
+        saveUserToSupabase(newId, "student", name, email, university, department, skills);
         return "{\"success\":true,\"role\":\"student\",\"user\":" + student.toJson() + ",\"message\":\"Account created successfully.\"}";
     }
 
