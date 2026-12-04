@@ -296,6 +296,7 @@
                                 ${skillsArr.slice(0, 3).map(skill => `<span class="skill-tag">${escapeHtml(skill)}</span>`).join('')}
                                 ${skillsArr.length > 3 ? `<span class="skill-tag">+${skillsArr.length - 3}</span>` : ''}
                             </div>
+                            const displayedRaised = Math.min(project.currentFunding, project.fundingGoal);
 
                             <div class="funding-progress-box">
                                 <div class="progress-meta">
