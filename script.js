@@ -176,7 +176,7 @@
             let totalFunded = 0;
             let completed = 0;
             allProjects.forEach(p => {
-                totalFunded += p.currentFunding;
+                totalFunded += Math.min(p.currentFunding, p.fundingGoal);
                 if (p.currentFunding >= p.fundingGoal) completed++;
             });
             animateCounter('statStudentsCount', allStudents.length || 4);
@@ -271,7 +271,8 @@
             }
 
             grid.innerHTML = filtered.map(p => {
-                const percent = Math.min(100, ((p.currentFunding / p.fundingGoal) * 100)).toFixed(1);
+                const displayedRaised = Math.min(p.currentFunding, p.fundingGoal);
+                const percent = Math.min(100, ((displayedRaised / p.fundingGoal) * 100)).toFixed(1);
                 const isFunded = p.currentFunding >= p.fundingGoal;
                 const skillsArr = (p.requiredSkills || '').split(',').map(s => s.trim()).filter(s => s.length > 0);
 
@@ -296,11 +297,10 @@
                                 ${skillsArr.slice(0, 3).map(skill => `<span class="skill-tag">${escapeHtml(skill)}</span>`).join('')}
                                 ${skillsArr.length > 3 ? `<span class="skill-tag">+${skillsArr.length - 3}</span>` : ''}
                             </div>
-                            const displayedRaised = Math.min(project.currentFunding, project.fundingGoal);
 
                             <div class="funding-progress-box">
                                 <div class="progress-meta">
-                                    <span class="progress-amount">${formatCurrency(p.currentFunding)} raised of ${formatCurrency(p.fundingGoal)}</span>
+                                    <span class="progress-amount">${formatCurrency(displayedRaised)} raised of ${formatCurrency(p.fundingGoal)}</span>
                                     <span class="progress-percentage">${percent}%</span>
                                 </div>
                                 <div class="progress-track">
@@ -312,8 +312,8 @@
                                 <button class="btn btn-secondary btn-sm" onclick="openProjectDetailsModal('${p.id}')">
                                     <i class="fa-solid fa-circle-info"></i> View Details
                                 </button>
-                                <button class="btn btn-primary btn-sm" onclick="openSponsorModal('${p.id}')">
-                                    <i class="fa-solid fa-hand-holding-dollar"></i> Sponsor
+                                <button class="btn btn-primary btn-sm" ${isFunded ? 'disabled style="opacity: 0.6; cursor: not-allowed;"' : ''} onclick="openSponsorModal('${p.id}')">
+                                    <i class="fa-solid fa-hand-holding-dollar"></i> ${isFunded ? 'Fully Funded' : 'Sponsor'}
                                 </button>
                             </div>
                         </div>
@@ -346,7 +346,9 @@
             const project = allProjects.find(p => p.id === projectId);
             if (!project) return;
 
-            const percent = Math.min(100, ((project.currentFunding / project.fundingGoal) * 100)).toFixed(1);
+            const displayedRaised = Math.min(project.currentFunding, project.fundingGoal);
+            const isFunded = project.currentFunding >= project.fundingGoal;
+            const percent = Math.min(100, ((displayedRaised / project.fundingGoal) * 100)).toFixed(1);
             const skillsArr = (project.requiredSkills || '').split(',').map(s => s.trim()).filter(s => s.length > 0);
             const updates = project.updates || [];
             const sponsorships = project.sponsorships || [];
@@ -425,7 +427,7 @@
                             <h4 style="margin-bottom: 14px;">Funding Progress</h4>
                             <div class="funding-progress-box">
                                 <div class="progress-meta">
-                                    <span class="progress-amount" style="font-size: 1.1rem;">${formatCurrency(project.currentFunding)}</span>
+                                    <span class="progress-amount" style="font-size: 1.1rem;">${formatCurrency(displayedRaised)}</span>
                                     <span class="progress-percentage">${percent}%</span>
                                 </div>
                                 <div class="progress-track" style="height: 12px;">
@@ -436,8 +438,8 @@
                                 </div>
                             </div>
 
-                            <button class="btn btn-primary btn-lg" style="width: 100%; margin-bottom: 18px;" onclick="closeModal('projectDetailsModal'); openSponsorModal('${project.id}');">
-                                <i class="fa-solid fa-hand-holding-dollar"></i> Sponsor This Project
+                            <button class="btn btn-primary btn-lg" style="width: 100%; margin-bottom: 18px; ${isFunded ? 'opacity: 0.6; cursor: not-allowed;' : ''}" ${isFunded ? 'disabled' : ''} onclick="closeModal('projectDetailsModal'); openSponsorModal('${project.id}');">
+                                <i class="fa-solid fa-hand-holding-dollar"></i> ${isFunded ? 'Fully Funded' : 'Sponsor This Project'}
                             </button>
 
                             <h4 style="margin-bottom: 12px; font-size: 0.95rem;">Backers (${sponsorships.length})</h4>
@@ -1186,7 +1188,7 @@
             let totalBackers = 0;
 
             myProjects.forEach(p => {
-                totalRaised += p.currentFunding;
+                totalRaised += Math.min(p.currentFunding, p.fundingGoal);
                 totalBackers += (p.sponsorships ? p.sponsorships.length : 0);
             });
 
@@ -1228,7 +1230,7 @@
                                         <td><strong>${escapeHtml(p.title)}</strong></td>
                                         <td>${escapeHtml(p.category)}</td>
                                         <td>${formatCurrency(p.fundingGoal)}</td>
-                                        <td>${formatCurrency(p.currentFunding)}</td>
+                                        <td>${formatCurrency(Math.min(p.currentFunding, p.fundingGoal))}</td>
                                         <td>
                                             <button class="btn btn-secondary btn-sm" onclick="closeModal('dashboardModal'); openAddUpdateModal('${p.id}');"><i class="fa-solid fa-bullhorn"></i></button>
                                             <button class="btn btn-danger btn-sm" onclick="closeModal('dashboardModal'); confirmDeleteProject('${p.id}');"><i class="fa-solid fa-trash"></i></button>
